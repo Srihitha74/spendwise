@@ -5,15 +5,41 @@ const app = require('../src/app');
 const Expense = require('../src/models/Expense');
 
 let mongod;
+let databaseReady = false;
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  mongod = new MongoMemoryServer();
+  await mongod.start();
   await mongoose.connect(mongod.getUri());
-});
+  databaseReady = true;
+}, 120000);
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  let disconnectError;
+  let stopError;
+
+  try {
+    await mongoose.disconnect();
+  } catch (err) {
+    disconnectError = err;
+  } finally {
+    if (mongod) {
+      try {
+        await mongod.stop();
+      } catch (err) {
+        stopError = err;
+      }
+    }
+  }
+
+  if (disconnectError && stopError) {
+    throw new AggregateError([disconnectError, stopError], 'Failed to clean up both MongoDB resources');
+  }
+  if (disconnectError) throw disconnectError;
+  if (stopError) throw stopError;
 });
-afterEach(() => Expense.deleteMany({}));
+afterEach(async () => {
+  if (!databaseReady) return;
+  await Expense.deleteMany({});
+});
 
 const valid = { title: 'Lunch', amount: 12.5, category: 'Food' };
 

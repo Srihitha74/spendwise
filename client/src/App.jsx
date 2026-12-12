@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from './api';
 import ExpenseForm from './components/ExpenseForm';
 import ExpenseList from './components/ExpenseList';
@@ -12,21 +12,37 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoading(true);
+
     try {
       setError('');
+      setLoadError('');
       const [list, sum] = await Promise.all([api.listExpenses(filters), api.getSummary(filters)]);
+      if (id !== requestId.current) return;
       setExpenses(list);
       setSummary(sum);
+      setHasLoaded(true);
     } catch (err) {
-      setError(err.message);
+      if (id === requestId.current) {
+        setLoadError(err instanceof Error && err.message ? err.message : 'Unable to load expenses.');
+      }
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [filters]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [load]);
 
   const closeForm = () => { setEditing(null); setShowForm(false); };
   const edit = (expense) => { setEditing(expense); setShowForm(true); };
@@ -62,8 +78,26 @@ export default function App() {
         <input type="date" name="from" value={filters.from} onChange={setFilter} aria-label="From date" />
         <input type="date" name="to" value={filters.to} onChange={setFilter} aria-label="To date" />
       </div>
-      {error && <p className="error" role="alert">{error}. Check that the API is running.</p>}
-      {loading ? <p className="empty">Loading…</p> : <ExpenseList expenses={expenses} onEdit={edit} onDelete={remove} />}
+      {error && <p className="error" role="alert">{error}</p>}
+      {!hasLoaded ? (
+        loading ? (
+          <p className="empty">Loading…</p>
+        ) : (
+          <>
+            <p className="error" role="alert">{loadError || 'Unable to load expenses.'}</p>
+            <button type="button" onClick={() => load()}>Retry</button>
+          </>
+        )
+      ) : (
+        <>
+          {loadError && <p className="error" role="alert">{loadError}</p>}
+          {loading && <p className="empty">Refreshing…</p>}
+          {loadError && !loading && (
+            <button type="button" onClick={() => load()}>Retry</button>
+          )}
+          <ExpenseList expenses={expenses} onEdit={edit} onDelete={remove} />
+        </>
+      )}
 
       <button className="fab" onClick={() => setShowForm(true)} aria-label="Add expense">+</button>
 

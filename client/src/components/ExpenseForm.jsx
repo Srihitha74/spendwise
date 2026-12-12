@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
 import { CATEGORIES } from '../api';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const empty = { title: '', amount: '', category: 'Food', date: today(), note: '' };
+const today = () => {
+  const date = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+const emptyForm = () => ({ title: '', amount: '', category: 'Food', date: today(), note: '' });
 
 export default function ExpenseForm({ editing, onSubmit, onCancel }) {
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setError('');
-    setForm(editing ? { ...editing, date: editing.date.slice(0, 10), note: editing.note || '' } : empty);
+    setForm(editing ? { ...editing, date: editing.date.slice(0, 10), note: editing.note || '' } : emptyForm());
   }, [editing]);
 
   const set = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -22,7 +26,7 @@ export default function ExpenseForm({ editing, onSubmit, onCancel }) {
     setError('');
     try {
       await onSubmit({ ...form, amount: Number(form.amount) });
-      if (!editing) setForm(empty);
+      if (!editing) setForm(emptyForm());
     } catch (err) {
       setError(err.message);
     } finally {
